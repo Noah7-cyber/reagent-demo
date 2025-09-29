@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>reagent — automatic home surveyor</title>
+  <style>
+    :root{
+      --bg0:#0e0f11;  /* blackish */
+      --bg1:#131416;  /* deep gray */
+      --bg2:#1a1b1e;  /* soft gray */
+      --fg:#eaeaea;
+      --muted:#9aa0a6;
+      --glass:rgba(255,255,255,.06);
+      --border:rgba(255,255,255,.12);
+      --accent:#cfd2d7; /* subtle silver */
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;color:var(--fg);
+      /* gray/blackish hero background + vignette + subtle noise */
+      background:
+        radial-gradient(1200px 600px at 65% 25%, var(--bg2) 0%, var(--bg1) 55%, var(--bg0) 100%),
+        radial-gradient(60vw 60vh at 50% 100%, rgba(0,0,0,.45), rgba(0,0,0,0) 50%),
+        linear-gradient(180deg, #0d0e10 0%, #0e0f11 100%);
+      font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif;
+      overflow:hidden;
+    }
+    .wrap{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr auto}
+
+    /* Top nav */
+    header{
+      display:flex;align-items:center;gap:16px;
+      padding:14px 18px;border-bottom:1px solid #16181b;
+      background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,0));
+      backdrop-filter:blur(6px)
+    }
+    .brand{
+      display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.2px
+    }
+    .brand .logo{
+      width:22px;height:22px;border-radius:6px;
+      background:linear-gradient(145deg,#f0f2f5,#b8bcc3);
+      box-shadow:inset 0 0 0 1px rgba(255,255,255,.35), 0 2px 10px rgba(0,0,0,.25);
+    }
+    .brand span{font-size:16px}
+    header nav{margin-left:auto;display:flex;gap:14px;color:#c6c7cc;font-size:13px;opacity:.9}
+    header nav a{color:inherit;text-decoration:none}
+    header nav a:hover{opacity:1}
+
+    #stage{position:relative}
+    canvas{display:block;width:100%;height:100%}
+
+    /* Hero text */
+    .hero{
+      position:absolute;left:40px;top:80px;max-width:520px;z-index:2;
+      display:flex;flex-direction:column;gap:14px;
+    }
+    .badge{
+      display:inline-flex;align-items:center;gap:8px;
+      padding:6px 10px;border-radius:999px;
+      background:var(--glass);border:1px solid var(--border);backdrop-filter:blur(6px);
+      font-size:12px;color:#cfd2d7
+    }
+    .hero h1{
+      margin:0;font-size:44px;line-height:1.05;font-weight:800;
+      letter-spacing:.2px; color:#f4f5f7;
+      text-shadow:0 2px 28px rgba(0,0,0,.35);
+    }
+    .hero p{margin:0;color:#cfd2d7}
+    .cta{display:flex;gap:10px;margin-top:8px}
+    .cta .btn{
+      all:unset;cursor:pointer;
+      padding:12px 16px;border-radius:12px;font-weight:700;
+      background:#f4f5f7;color:#0b0c0f;border:1px solid rgba(0,0,0,.25)
+    }
+    .cta .btn.ghost{
+      background:var(--glass);color:#e9eaee;border:1px solid var(--border)
+    }
+    .cta .btn:hover{transform:translateY(-1px)}
+
+    /* Color controls kept, tucked bottom-left */
+    .ui{
+      position:absolute;left:16px;bottom:16px;display:flex;gap:10px;flex-wrap:wrap;
+      background:var(--glass);border:1px solid var(--border);
+      padding:10px;border-radius:14px;backdrop-filter:blur(6px)
+    }
+    .ui .group{display:flex;align-items:center;gap:8px}
+    .ui label{font-size:12px;color:#aeb3b9}
+    .ui input[type="color"]{appearance:none;width:28px;height:28px;border:none;border-radius:8px;background:#fff;cursor:pointer}
+    .ui button{all:unset;padding:8px 12px;border-radius:10px;background:#111;border:1px solid #2a2a2a;cursor:pointer;font-weight:600;color:#fff}
+    .ui button:hover{background:#161616}
+
+    footer{
+      display:flex;align-items:center;justify-content:space-between;padding:10px 16px;color:#aeb3b9;
+      border-top:1px solid #14161a;background:linear-gradient(0deg,rgba(255,255,255,.04),rgba(255,255,255,0))
+    }
+    .hint{opacity:.85;font-size:12px}
+
+    @media (max-width:900px){
+      .hero{left:20px;top:74px;right:20px}
+      .hero h1{font-size:34px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo" aria-hidden></div>
+        <span>reagent</span>
+      </div>
+      <nav>
+        <a href="#">Features</a>
+        <a href="#">Pricing</a>
+        <a href="#">Docs</a>
+      </nav>
+    </header>
+
+    <div id="stage">
+      <!-- Landing hero text -->
+      <div class="hero">
+        <span class="badge">Automatic home surveyor</span>
+        <h1>Map, measure, and inspect — hands-free.</h1>
+        <p>Reagent turns routine property surveys into a one-tap flight. Capture
+          walls, windows, and roofing in minutes, not days — with centimeter-level precision.</p>
+        <div class="cta">
+          <button class="btn" id="demoBtn">Request a demo</button>
+          <button class="btn ghost" id="howBtn">See how it works</button>
+        </div>
+      </div>
+
+      <canvas id="c"></canvas>
+
+      <!-- Color controls remain (defaults: white body) -->
+      <div class="ui" id="ui">
+        <div class="group">
+          <label>Body</label>
+          <input type="color" id="bodyColor" value="#ffffff" />
+        </div>
+        <div class="group">
+          <label>Accent</label>
+          <input type="color" id="accentColor" value="#9aa0a6" />
+        </div>
+        <div class="group">
+          <label>Metal</label>
+          <input type="color" id="metalColor" value="#cfcfcf" />
+        </div>
+        <button id="spin">Spin</button>
+        <button id="hover">Hover</button>
+        <button id="reset">Reset</button>
+      </div>
+    </div>
+
+    <footer>
+      <div class="hint">Grey/black hero, animation on; your scale stays exactly as you set it.</div>
+      <div class="hint">Files expected in <code>/drone</code>: scene.gltf, scene.bin, material_0_baseColor.png, material_0_normal.png, material_0_metallicRoughness.png</div>
+    </footer>
+  </div>
+
+  <!-- Import map -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+  import * as THREE from 'three';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+  import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+
+  const canvas = document.getElementById('c');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight - 84);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+
+  // Camera
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 200);
+  camera.position.set(2.2, 1.4, 2.6);
+
+  // Controls
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.minDistance = 0.6;
+  controls.maxDistance = 6;
+  controls.target.set(0, 0.25, 0);
+
+  // Environment
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.add(new THREE.Mesh(
+    new THREE.SphereGeometry(50, 32, 16),
+    new THREE.MeshStandardMaterial({ color: 0x1a1a1a, side: THREE.BackSide, metalness: 0.0, roughness: 1.0 })
+  ));
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+
+  // Lights
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x111111, 0.75);
+  scene.add(hemi);
+
+  const key = new THREE.DirectionalLight(0xffffff, 1.2);
+  key.position.set(3, 4, 2);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.camera.near = 0.5;
+  key.shadow.camera.far = 20;
+  scene.add(key);
+
+  const rim = new THREE.DirectionalLight(0x9aa0a6, 0.6);
+  rim.position.set(-2.5, 1.5, -2.5);
+  scene.add(rim);
+
+  // Ground shadow
+  const ground = new THREE.Mesh(
+    new THREE.CircleGeometry(2.5, 64),
+    new THREE.ShadowMaterial({ opacity: 0.35 })
+  );
+  ground.rotation.x = -Math.PI/2;
+  ground.position.y = 0;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // Loader + animation (UNCHANGED SCALE)
+  const loader = new GLTFLoader();
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('https://unpkg.com/three@0.160.0/examples/jsm/libs/draco/');
+  loader.setDRACOLoader(draco);
+  loader.setResourcePath('./drone/');
+
+  const MODEL_URL = './drone/scene.gltf';
+  let model, mixer;
+  const clock = new THREE.Clock();
+
+  loader.load(
+    MODEL_URL,
+    (gltf) => {
+      model = gltf.scene;
+
+      model.traverse((o)=>{
+        if(o.isMesh && o.material){
+          const m = o.material;
+          m.envMapIntensity = 0.8;
+          m.roughness = Math.min(0.85, m.roughness ?? 0.6);
+          m.metalness = Math.max(0.25, m.metalness ?? 0.25);
+        }
+      });
+
+      // —— DO NOT CHANGE SCALE ——
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size); box.getCenter(center);
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      const scale = 0.02 / maxDim;   // your value
+      model.scale.setScalar(scale);
+      model.position.sub(center.multiplyScalar(scale));
+      model.position.y += 0.2;
+
+      scene.add(model);
+
+      // Play first animation if available
+      if (gltf.animations && gltf.animations.length) {
+        mixer = new THREE.AnimationMixer(model);
+        mixer.clipAction(gltf.animations[0]).setLoop(THREE.LoopRepeat, Infinity).play();
+      }
+
+      applyPalette(); // Body starts white
+    },
+    undefined,
+    (err) => console.error('Model load failed', err)
+  );
+
+  // Loop
+  let t = 0, hoverOn=false, spinOn=false;
+  function animate(){
+    requestAnimationFrame(animate);
+    const dt = clock.getDelta();
+    t += dt;
+    if(mixer) mixer.update(dt);
+    if(model){
+      if(hoverOn) model.position.y = 0.2 + Math.sin(t*2.2)*0.05;
+      if(spinOn)  model.rotation.y += dt*0.8;
+    }
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  animate();
+
+  // Palette
+  const bodyInput  = document.getElementById('bodyColor');
+  const accentInput= document.getElementById('accentColor');
+  const metalInput = document.getElementById('metalColor');
+  const toColor = (hex)=> new THREE.Color(hex);
+
+  function applyPalette(){
+    if(!model) return;
+    const body  = toColor(bodyInput.value);
+    const accent= toColor(accentInput.value);
+    const metal = toColor(metalInput.value);
+    model.traverse((o)=>{
+      if(!o.isMesh || !o.material || !o.material.color) return;
+      const m = o.material;
+      const name = (m.name || o.name || '').toLowerCase();
+      if(name.includes('prop') || name.includes('blade') || name.includes('fan')){
+        m.color.copy(accent); m.metalness = 0.15; m.roughness = 0.42;
+      } else if(name.includes('metal') || name.includes('aluminium') || name.includes('steel')){
+        m.color.copy(metal);  m.metalness = 0.92; m.roughness = 0.22;
+      } else {
+        m.color.copy(body);
+      }
+      m.needsUpdate = true;
+    });
+  }
+  bodyInput.addEventListener('input', applyPalette);
+  accentInput.addEventListener('input', applyPalette);
+  metalInput.addEventListener('input',  applyPalette);
+
+  // Buttons
+  document.getElementById('hover').addEventListener('click',()=>{ hoverOn=!hoverOn; });
+  document.getElementById('spin').addEventListener('click',()=>{  spinOn=!spinOn;  });
+  document.getElementById('reset').addEventListener('click',()=>{
+    controls.reset();
+    if(model){ model.rotation.set(0,0,0); model.position.y = 0.2; }
+    hoverOn=false; spinOn=false;
+    bodyInput.value  = '#ffffff';
+    accentInput.value= '#9aa0a6';
+    metalInput.value = '#cfcfcf';
+    applyPalette();
+  });
+
+  // Resize
+  addEventListener('resize',()=>{
+    renderer.setSize(innerWidth, innerHeight - 84);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  });
+
+  // CTA scroll targets (placeholder)
+  document.getElementById('demoBtn')?.addEventListener('click',()=> alert('Demo request recorded ✅'));
+  document.getElementById('howBtn')?.addEventListener('click',()=> alert('Short walkthrough coming soon ✨'));
+  </script>
+</body>
+</html>
